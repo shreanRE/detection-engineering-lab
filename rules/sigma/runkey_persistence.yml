@@ -1,0 +1,28 @@
+title: Registry Run Key Persistence by Non-Installer Process
+id: f2091f75-a5b6-4b8c-a70a-9db3a447e000
+status: experimental
+description: Detects a value written under a Run or RunOnce key, excluding known Edge installers.
+references:
+    - https://attack.mitre.org/techniques/T1547/001/
+author: Shrean
+date: 2026-11-30
+tags:
+    - attack.persistence
+    - attack.t1547.001
+logsource:
+    category: registry_set
+    product: windows
+detection:
+    selection:
+        EventType: SetValue
+        TargetObject|contains:
+            - '\CurrentVersion\Run\'
+            - '\CurrentVersion\RunOnce\'
+    filter_msedge:
+        Image: 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+    filter_edge_installer:
+        Image: 'C:\Program Files (x86)\Microsoft\Edge*\Application\\*\Installer\setup.exe'
+    condition: selection and not 1 of filter_*
+falsepositives:
+    - Legitimate software that adds itself to startup
+level: medium
