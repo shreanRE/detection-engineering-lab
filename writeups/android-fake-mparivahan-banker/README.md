@@ -26,6 +26,7 @@ I kept what I saw happen apart from what I only read in the code.
 | Sends device details about once a minute | **Observed** in Burp |
 | Asks for notification access | **Observed** on screen |
 | Registers with a live Firebase project | **Observed**, HTTP 200 |
+| Opens a Firestore `Listen` channel | **Observed**, HTTP 200 |
 | Uploads old and new SMS | Code only |
 | Sends SMS chosen by the server | Code only |
 | Sets up call forwarding | Code only |
@@ -84,6 +85,10 @@ A tricolour strip, "Ministry of Road Transport & Highways", "Secured by NIC" and
 
 ### 2. The UPI PIN
 
+![Fake payment menu](images/06-payment-menu.png)
+
+The payment menu borrows trust from names people already use: BHIM, Google Pay, PhonePe, Paytm, banks and card networks. "SSL Secured", "Certified" and "PCI DSS" are just labels the app draws. They prove nothing.
+
 ![Fake UPI PIN screen](images/02-fake-upi-pin.png)
 
 A fake UPI keypad goes straight to asking for the PIN, without asking for a UPI ID first. It even shows the warning "Never enter your UPI PIN to receive money". The PIN goes to the server:
@@ -98,13 +103,27 @@ It blames an "Incorrect UPI PIN". Its server's domain did not resolve, so nothin
 
 ### 4. The card
 
+![Fake card form](images/07-fake-card-form.png)
+
+The card form is polished: it fills in a live card preview as you type and shows the card network's logo. The number above is made up and fails the card checksum, so it is not a real card. Pressing "Pay" sends everything to the scammer:
+
 ![Card details in Burp](images/05-card-request.png)
 
-The number here is the public Visa test card. The card also "failed" until the third attempt, then the app showed success and opened the real eChallan site. A field in the code, `SUCCESS_ON_ATTEMPT`, fits this exactly, although I could not read its value.
+The number in this request is the public Visa test card. The card also "failed" until the third attempt, then the app showed success and opened the real eChallan site. A field in the code, `SUCCESS_ON_ATTEMPT`, fits this exactly, although I could not read its value.
 
-### 5. The live piece
+### 5. The device report
 
-`nexus-panel[.]in` did not resolve during my test, but the Firebase project did respond: an installation request to `ghostx-panel` returned HTTP 200 on 27 Dec 2026 at 22:20 GMT. Log strings such as `syncBaseUrl: URL from Firestore` suggest the operator can use it to hand out a new server address, so blocking one domain may not be enough. I reported the project to Google on 28 Dec 2026.
+![Device report and Firestore request in Burp](images/08-device-beat-and-firestore.png)
+
+While the victim is typing, the app reports on the phone about once a minute: model, Android version, phone number, SIM and carrier details, local IP address, install time and whether the phone is rooted.
+
+This lets the operator see which victims are online and which SIM they use. That is useful for a stealer that also has code for sending SMS and forwarding calls. The odd battery value and mismatched carrier come from the emulator.
+
+The next line in the same capture matters more. The request to `nexus-panel[.]in` failed with `unknown host`, but a Firestore `Listen` request returned HTTP 200. `Listen` is how an app receives live updates from a Firestore database, so the backup channel was still reachable while the main server was down.
+
+### 6. The live piece
+
+`nexus-panel[.]in` did not resolve during my test, but its Firebase side was alive. As well as the Firestore request above, an installation request to `ghostx-panel` returned HTTP 200 on 27 Dec 2026 at 22:20 GMT. Log strings such as `syncBaseUrl: URL from Firestore` suggest the operator can use it to hand out a new server address, so blocking one domain may not be enough. I reported the project to Google on 28 Dec 2026.
 
 ## Detection
 
@@ -166,7 +185,8 @@ The site's owners could search their own logs for it to find infected phones. It
 
 - **Function bodies are unread.** I know the API's fields, not every condition around them.
 - **No SMS theft seen.** The permissions were already granted, most likely by MEmu itself. A normal phone would prompt the user.
-- **No server replies.** Commands such as call forwarding were never triggered.
+- **No replies from the main server.** I never saw commands such as call forwarding.
+- **Firestore replies not decoded.** The `Listen` request succeeded, but I did not analyse what came back.
 - **An unexplained icon.** The icon appeared after install and later vanished. No component had been disabled and no launcher entry was declared, so MEmu may be the cause.
 - **Burp does not see everything.** Traffic that ignores the proxy would be missed.
 
